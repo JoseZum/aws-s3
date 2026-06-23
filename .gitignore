@@ -1,0 +1,31 @@
+# Binarios y artefactos de compilacion
+bin/
+*.o
+*.out
+*.exe
+
+# Datos de ejecucion: buckets generados por el servidor
+storage/
+*.bkt
+
+# Documentacion (no se versiona en este repo)
+DOCUMENTACION.md
+RUBRICA.md
+
+# Salidas generadas por los scripts de prueba
+tests/salida_pruebas.txt
+tests/salida_bench.txt
+
+# Archivos meta de Claude (por si quedan dentro del repo)
+CLAUDE.md
+.claude/
+memory/
+
+# Archivos del sistema operativo y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+.vscode/
+.idea/
