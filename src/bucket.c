@@ -154,6 +154,12 @@ static uint64_t asignar_espacio(Bucket *b, uint64_t tamano) {
     return desp;
 }
 
+static uint64_t asignar_al_final(Bucket *b, uint64_t tamano) {
+    uint64_t desp = b->super.fin_datos;
+    b->super.fin_datos += tamano;
+    return desp;
+}
+
 static int comparar_libres(const void *a, const void *b) {
     const BloqueLibre *fa = (const BloqueLibre *)a;
     const BloqueLibre *fb = (const BloqueLibre *)b;
@@ -199,9 +205,11 @@ int bucket_guardar(const char *archivo, const char *clave, const void *datos,
     int indice = buscar_entrada(&b, clave);
     if (indice >= 0) {
         if (b.entradas[indice].tamano != tamano) {
-            agregar_libre(&b, b.entradas[indice].desplazamiento, b.entradas[indice].tamano);
-            b.entradas[indice].desplazamiento = asignar_espacio(&b, tamano);
+            uint64_t viejo_desplazamiento = b.entradas[indice].desplazamiento;
+            uint64_t viejo_tamano = b.entradas[indice].tamano;
+            b.entradas[indice].desplazamiento = asignar_al_final(&b, tamano);
             b.entradas[indice].tamano = tamano;
+            agregar_libre(&b, viejo_desplazamiento, viejo_tamano);
         }
         if (tamano > 0 && escribir_en(b.df, datos, tamano, (off_t)b.entradas[indice].desplazamiento) < 0) { cerrar(&b); return -1; }
         b.entradas[indice].fecha = fecha;

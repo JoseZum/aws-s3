@@ -3,9 +3,6 @@
 Simulador de almacenamiento de objetos estilo AWS S3, cliente y servidor en C
 sobre sockets TCP. Proyecto 3 de Principios de Sistemas Operativos (TEC).
 
-La documentación formal está en `DOCUMENTACION.md` y la rúbrica de cumplimiento
-en `RUBRICA.md`.
-
 ## Compilación
 
 ```

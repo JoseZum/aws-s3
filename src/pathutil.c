@@ -14,6 +14,7 @@ int parsear_uri_s3(const char *uri, char *bucket, char *clave) {
     const char *barra = strchr(p, '/');
     if (barra) {
         size_t largo = (size_t)(barra - p);
+        if (largo > 255) largo = 255;
         memcpy(bucket, p, largo);
         bucket[largo] = '\0';
         strncpy(clave, barra + 1, BUF_RUTA - 1);
@@ -37,6 +38,7 @@ void ruta_a_bucket_clave(const char *ruta, char *bucket, char *clave) {
     const char *barra = strchr(p, '/');
     if (barra) {
         size_t largo = (size_t)(barra - p);
+        if (largo > 255) largo = 255;
         memcpy(bucket, p, largo);
         bucket[largo] = '\0';
         strncpy(clave, barra + 1, BUF_RUTA - 1);
@@ -46,6 +48,15 @@ void ruta_a_bucket_clave(const char *ruta, char *bucket, char *clave) {
         bucket[255] = '\0';
         clave[0] = '\0';
     }
+}
+
+int nombre_bucket_valido(const char *bucket) {
+    if (bucket == NULL || bucket[0] == '\0') return 0;
+    if (strcmp(bucket, ".") == 0 || strcmp(bucket, "..") == 0) return 0;
+    if (strstr(bucket, "..") != NULL) return 0;
+    for (const char *p = bucket; *p; p++)
+        if (*p == '/' || *p == '\\') return 0;
+    return 1;
 }
 
 int obtener_parametro(const char *ruta, const char *nombre, char *valor, int maximo) {

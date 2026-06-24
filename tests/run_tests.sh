@@ -9,8 +9,18 @@ STORAGE="$WORK/storage"
 PORT=$(( (RANDOM % 1000) + 8000 ))
 export AWS_S3_PORT=$PORT
 export AWS_S3_HOST=127.0.0.1
+FALLOS=0
 
 linea() { printf '\n=========================================================\n%s\n=========================================================\n' "$1"; }
+
+verificar() {
+    if [ "$1" = "$2" ]; then
+        echo "RESULTADO: $3"
+    else
+        echo "RESULTADO: ERROR, $4 (esperado '$2', obtenido '$1')"
+        FALLOS=$((FALLOS + 1))
+    fi
+}
 
 bktsize() { stat -c%s "$STORAGE/$1$2" 2>/dev/null; }
 
@@ -71,7 +81,7 @@ o1=$(md5sum "$WORK/local/imagenes/foto.bin" | awk '{print $1}')
 o2=$(md5sum "$WORK/salida/foto.bin" | awk '{print $1}')
 echo "md5 original  : $o1"
 echo "md5 recuperado: $o2"
-if [ "$o1" = "$o2" ]; then echo "RESULTADO: integridad binaria correcta"; else echo "RESULTADO: ERROR de integridad"; fi
+verificar "$o1" "$o2" "integridad binaria correcta" "fallo de integridad binaria"
 
 linea "cp: descargar un ejecutable y ejecutarlo para probar que sirve"
 "$S3" cp s3://fotos/backup/programa.bin "$WORK/salida/programa.bin"
@@ -79,6 +89,7 @@ p1=$(md5sum "$WORK/local/programa.bin" | awk '{print $1}')
 p2=$(md5sum "$WORK/salida/programa.bin" | awk '{print $1}')
 echo "md5 original  : $p1"
 echo "md5 recuperado: $p2"
+verificar "$p1" "$p2" "integridad del ejecutable correcta" "fallo de integridad del ejecutable"
 chmod +x "$WORK/salida/programa.bin"
 echo "ejecucion del binario recuperado (listando $WORK/docs_demo):"
 mkdir -p "$WORK/docs_demo"; touch "$WORK/docs_demo/a" "$WORK/docs_demo/b"
@@ -87,7 +98,7 @@ mkdir -p "$WORK/docs_demo"; touch "$WORK/docs_demo/a" "$WORK/docs_demo/b"
 linea "cp --recursive: descargar un prefijo completo y comparar arboles"
 "$S3" cp s3://fotos/backup/ "$WORK/restore/" --recursive
 echo "comparacion (diff -r) entre el directorio original y el restaurado:"
-if diff -r "$WORK/local" "$WORK/restore" >/dev/null 2>&1; then echo "RESULTADO: los arboles son identicos"; else echo "RESULTADO: diferencias encontradas"; diff -r "$WORK/local" "$WORK/restore"; fi
+if diff -r "$WORK/local" "$WORK/restore" >/dev/null 2>&1; then echo "RESULTADO: los arboles son identicos"; else echo "RESULTADO: ERROR, diferencias encontradas"; diff -r "$WORK/local" "$WORK/restore"; FALLOS=$((FALLOS + 1)); fi
 
 linea "cp s3 a s3: copiar un objeto entre dos buckets"
 "$S3" cp s3://fotos/imagenes/foto.bin s3://respaldo/foto-copia.bin
@@ -103,7 +114,7 @@ echo "--- respaldo despues del mv (aparece nota-movida.txt) ---"
 linea "mv local a s3: mover un archivo local (desaparece del disco local)"
 printf 'temporal\n' > "$WORK/temp_mover.txt"
 "$S3" mv "$WORK/temp_mover.txt" s3://respaldo/movido-desde-local.txt
-if [ -f "$WORK/temp_mover.txt" ]; then echo "RESULTADO: ERROR, el local sigue existiendo"; else echo "RESULTADO: el archivo local fue eliminado tras el mv"; fi
+if [ -f "$WORK/temp_mover.txt" ]; then echo "RESULTADO: ERROR, el local sigue existiendo"; FALLOS=$((FALLOS + 1)); else echo "RESULTADO: el archivo local fue eliminado tras el mv"; fi
 
 linea "Re-subida con el MISMO tamano: se sobrescribe en el mismo lugar"
 printf 'AAAAAAAAAAAAAAAAAAAA' > "$WORK/ver.txt"
@@ -114,13 +125,16 @@ printf 'BBBBBBBBBBBBBBBBBBBB' > "$WORK/ver.txt"
 despues=$(bktsize respaldo .bkt)
 "$S3" cp s3://respaldo/ver.txt "$WORK/ver_back.txt"
 echo "contenido recuperado: $(cat "$WORK/ver_back.txt")"
-echo "tamano del bucket antes=$antes despues=$despues (igual, se reuso el espacio)"
+echo "tamano del bucket antes=$antes despues=$despues"
+verificar "$(cat "$WORK/ver_back.txt")" "BBBBBBBBBBBBBBBBBBBB" "contenido sobrescrito correcto" "el contenido sobrescrito no coincide"
+verificar "$despues" "$antes" "mismo tamano, el espacio se reuso en el lugar" "el bucket cambio de tamano con re-subida del mismo tamano"
 
 linea "Re-subida con DISTINTO tamano: se libera el espacio viejo y se reasigna"
 printf 'corto' > "$WORK/ver.txt"
 "$S3" cp "$WORK/ver.txt" s3://respaldo/ver.txt
 "$S3" cp s3://respaldo/ver.txt "$WORK/ver_back2.txt"
 echo "contenido recuperado tras cambio de tamano: $(cat "$WORK/ver_back2.txt")"
+verificar "$(cat "$WORK/ver_back2.txt")" "corto" "contenido recuperado tras cambio de tamano correcto" "el contenido tras cambio de tamano no coincide"
 
 linea "Lista de espacios libres y mejor ajuste (best fit)"
 "$S3" mb s3://libres
@@ -136,10 +150,10 @@ head -c 80000 /dev/urandom > "$WORK/D.bin"
 "$S3" cp "$WORK/D.bin" s3://libres/D.bin
 crece2=$(bktsize libres .bkt)
 echo "tamano del bucket tras eliminar B y subir D (80000 < 100000): $crece2"
-echo "el archivo del bucket no crecio: D reuso el hueco de B por mejor ajuste"
+verificar "$crece2" "$crece1" "el bucket no crecio, D reuso el hueco de B por mejor ajuste" "el bucket crecio, no se reuso el hueco"
 "$S3" cp s3://libres/D.bin "$WORK/D_back.bin"
 d1=$(md5sum "$WORK/D.bin" | awk '{print $1}'); d2=$(md5sum "$WORK/D_back.bin" | awk '{print $1}')
-if [ "$d1" = "$d2" ]; then echo "RESULTADO: D.bin integro tras reusar el hueco"; else echo "RESULTADO: ERROR de integridad en D.bin"; fi
+verificar "$d1" "$d2" "D.bin integro tras reusar el hueco" "fallo de integridad en D.bin"
 
 linea "rm --recursive: eliminar un prefijo completo"
 "$S3" rm s3://fotos/backup/ --recursive
@@ -186,3 +200,9 @@ kill "$SRV_PID" 2>/dev/null
 wait "$SRV_PID" 2>/dev/null
 rm -rf "$WORK"
 linea "Pruebas finalizadas"
+if [ "$FALLOS" -eq 0 ]; then
+    echo "TODAS LAS VERIFICACIONES PASARON"
+    exit 0
+fi
+echo "FALLARON $FALLOS VERIFICACION(ES)"
+exit 1

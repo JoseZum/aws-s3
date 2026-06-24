@@ -184,6 +184,11 @@ static void atender_cliente(int df, const char *almacen) {
     char bucket[256];
     char clave[BUF_RUTA];
     ruta_a_bucket_clave(peticion.ruta, bucket, clave);
+    if (bucket[0] != '\0' && !nombre_bucket_valido(bucket)) {
+        enviar_texto(df, 400, "nombre de bucket invalido");
+        free(cuerpo);
+        return;
+    }
     if (strcmp(peticion.metodo, "GET") == 0) {
         atender_get(df, &peticion, almacen, bucket, clave);
     } else if (strcmp(peticion.metodo, "PUT") == 0) {
